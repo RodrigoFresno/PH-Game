@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Post Human">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Post Human NeXGen Menu</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Michroma&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; background:#000; overflow:hidden; }
+  body { display:flex; align-items:center; justify-content:center; font-family:'Michroma',sans-serif; }
+  #stage {
+    position:relative; width:min(100vw, 75dvh); height:min(100dvh, 133.33vw);
+    background:#000; overflow:hidden; cursor:pointer; user-select:none; -webkit-user-select:none;
+    touch-action:manipulation; container-type:size;
+  }
+  /* SEM transition de filter aqui: ela brigava com o flash invertido e o
+     efeito vazava/atrasava no iPhone. O final é sequenciado no JS
+     (WAAPI no flash e no blur, overlay preto no fade), medido frame a
+     frame do vídeo que o Rodrigo mandou (16:9, decide do EXTREME em
+     4,15s): negativo cheio em 4,29s dissolvendo linear em 5 frames até
+     4,46s, barulhão em 4,50s, imagem segurando normal até 5,50s e só
+     então escurecendo com blur leve, linear, até o preto em 7,46s.
+     Negativo SÓ no final — no PRESS START não tem flash nenhum. */
+  #world { position:absolute; inset:0; }
+  #blackout { position:absolute; inset:0; background:#000; opacity:0;
+    pointer-events:none; z-index:6; }
+  #sky { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+  /* grade do vídeo: céu mais profundo no topo e na base */
+  #world::after { content:''; position:absolute; inset:0; z-index:1; pointer-events:none;
+    background:linear-gradient(180deg, rgba(3,16,26,.38), rgba(3,16,26,0) 30%, rgba(3,16,26,0) 62%, rgba(2,12,20,.45)); }
+  /* nuvens: sprites do frame original, deriva só via transform (GPU), sem vídeo */
+  .clouds { position:absolute; left:0; display:flex; pointer-events:none; will-change:transform;
+            animation:drift linear infinite; }
+  .clouds img { width:50%; flex:none; display:block; }
+  @keyframes drift { from{transform:translate3d(-50%,0,0)} to{transform:translate3d(0,0,0)} }
+  .c-far   { top:1.5%;  width:200%; opacity:.5;  animation-duration:150s; animation-delay:-60s; }
+  .c-mid   { top:38%;   width:220%; opacity:1;   animation-duration:95s;  animation-delay:-30s; }
+  .c-low   { top:70%;   width:210%; opacity:.9;  animation-duration:75s;  animation-delay:-45s; }
+  .c-front { top:87.5%; width:200%; opacity:.95; animation-duration:58s;  animation-delay:-15s; }
+  /* logo original nas medidas exatas do frame nativo 1440x1920:
+     x 136/1440=9,4% · y 446/1920=23,2% · largura 1153/1440=80,1%, sem esticar */
+  #logo { position:absolute; left:9.4%; top:23.2%; width:80.1%; height:auto; pointer-events:none; z-index:2; }
+
+  /* menu — linhas medidas do vídeo: centros em 58,7% / 62,2% / 65,8% da altura */
+  #menu-zone { position:absolute; left:0; right:0; top:56.9%; height:10.65%; z-index:4; }
+  #press-start, .menu-list {
+    position:absolute; left:0; right:0; display:flex; flex-direction:column; align-items:center;
+  }
+  /* PRESS START centrado em 63,5% da altura, como no frame */
+  #press-start { top:45.3%; height:33.4%; justify-content:center; }
+  #press-start.gone { display:none; }
+  .menu-list { top:0; height:100%; justify-content:flex-start; display:none; }
+  .menu-list.on { display:flex; animation:menuIn .25s ease; }
+  @keyframes menuIn { from{opacity:0} to{opacity:1} }
+  .item {
+    position:relative; background:none; border:0; cursor:pointer; font-family:'Michroma',sans-serif;
+    color:#92e8f3; font-size:3.9cqw; letter-spacing:.02em;
+    height:33.333%; padding:0 14px; display:flex; align-items:center;
+    text-shadow:0 0 6px rgba(90,205,220,.45), 0 2px 4px rgba(0,0,0,.6);
+    transition:color .1s ease, text-shadow .1s ease;
+    white-space:nowrap;
+  }
+  /* no vídeo o grupo mão+texto é centrado: o texto fica deslocado pra direita */
+  #press-start .item { height:100%; color:#cfeef2; transform:translateX(5cqw); }
+  .item.sel { color:#fff; text-shadow:0 0 9px rgba(210,250,255,.85), 0 2px 4px rgba(0,0,0,.6); }
+  .item.shake { animation:shake .38s; }
+  @keyframes shake { 20%{transform:translateX(-6px)} 45%{transform:translateX(6px)} 70%{transform:translateX(-4px)} }
+  /* mãozinha original do vídeo: largura 8,3% no menu e 10,9% no PRESS START,
+     ponta do dedo à esquerda do texto (posicionada via JS pelo texto real) */
+  #hand {
+    position:absolute; left:0; top:0; width:8.3%; pointer-events:none; z-index:5; opacity:0;
+    transition:opacity .15s ease; will-change:transform;
+  }
+  #hand.on { opacity:1; }
+  #hand img { width:100%; display:block; }
+  #copyright {
+    position:absolute; left:0; right:0; bottom:7.4%; z-index:3; text-align:center; color:rgba(205,238,243,.78);
+    font-family:Arial,sans-serif; font-size:1.55cqw; letter-spacing:.1em; line-height:1.95;
+    text-shadow:0 1px 5px rgba(0,0,0,.85); transition:opacity .3s ease; pointer-events:none; padding:0 3%;
+  }
+  #copyright.gone { opacity:0; }
+  /* intro da EVE fora por enquanto: é só o menu sendo arrumado.
+     Os arquivos da intro ficam em assets/ sem uso, pra depois. */
+  /* tela de power: console desligado; o toque destrava o áudio e liga tudo junto
+     (música cheia + nuvens + PRESS START). Intro e menus novos entram depois dela. */
+  /* Console RECRIADO do zero (a foto do Rodrigo era só referência, não
+     foi usada): NeXGen no lugar da Sony, só o cabo plugado na porta 1,
+     sem controle. O símbolo da tampa é a logo EXATA que o Rodrigo
+     mandou (P vermelho, base amarela/azul), no TAMANHO da logo da
+     PlayStation no PS1 de verdade, medido na foto que ele mandou:
+     símbolo com 11,9% da largura da tampa (151px na imagem
+     2160x2880, centrado em x1082, topo em y1394), com o brilho de
+     tinta impressa (luz diagonal suave sobre as cores, sem parecer
+     adesivo chapado) e "Post Human" colado embaixo no tamanho do
+     texto PlayStation. NÃO aumentar: antes estava com o dobro
+     (24,8% da tampa) e ele reclamou.
+     Ligar: aperta, botão afunda, LED acende, a imagem do console SOME
+     de uma vez (corte, SEM fade nela), fica tela preta ~2,5s e aí o
+     início do jogo (Dreamseeker) entra em fade. */
+  #power-screen {
+    position:absolute; inset:0; z-index:10; background:#17181a;
+    display:flex; align-items:center; justify-content:center;
+  }
+  #power-screen.off { display:none; }
+  #console-wrap { position:relative; width:100%; flex:none; }
+  #console-wrap > img { width:100%; display:block; }
+  /* botão POWER sobre o botão da imagem recriada (medido nela em
+     1080x1440: x 95-250, y 775-915; a imagem atual é 2160x2880,
+     mesma proporção, então os % seguem valendo) */
+  #power-btn {
+    position:absolute; left:8.8%; top:53.8%; width:14.4%; aspect-ratio:155/140;
+    border-radius:50%; border:0; background:transparent; cursor:pointer; padding:0;
+    -webkit-tap-highlight-color:transparent;
+  }
+  /* apertou: o botão afunda na carcaça e trava, igual ao PS1 —
+     escurece, encolhe um fio revelando o vão em volta, sombra em
+     cima e luz embaixo. Direto no botão, sem camada separada. */
+  #power-btn { transition:transform .12s ease; }
+  #power-btn.pressed {
+    transform:translateY(2%) scale(.955);
+    background:radial-gradient(circle at 42% 34%, rgba(255,255,255,.20),
+      rgba(255,255,255,0) 46%, rgba(0,0,0,.16) 82%, rgba(0,0,0,.34) 100%);
+    box-shadow:inset 0 5px 9px rgba(0,0,0,.38),
+               inset 0 -4px 7px rgba(255,255,255,.30),
+               0 0 0 2px rgba(20,20,22,.55);
+  }
+  /* LED na frestinha ABAIXO do botão, na borda da frente do console,
+     igual ao PS1 de verdade (não é no botão): centro em x 16%,
+     y 66,7% da imagem, relativo ao botão aqui embaixo */
+  #power-led {
+    position:absolute; left:50%; top:133%; width:13%; height:12%;
+    border-radius:45%; transform:translate(-50%,-50%);
+    background:radial-gradient(ellipse at 50% 42%, rgba(90,120,100,.35), rgba(50,70,58,.15) 75%);
+    transition:background .18s ease, box-shadow .25s ease;
+  }
+  #power-btn.on #power-led {
+    background:radial-gradient(ellipse at 50% 42%, #d8ffe2, #39ff6a 55%, #12b845 100%);
+    box-shadow:0 0 6px 2px rgba(57,255,106,.85),
+               0 0 18px 7px rgba(57,255,106,.38),
+               0 0 42px 16px rgba(57,255,106,.16);
+  }
+  /* intro do vídeo: Dreamseeker -> PostHuman -> aviso vermelho -> título */
+  /* sem transition aqui: o preto entra em corte quando o console some;
+     quem faz fade é cada tela da intro (.intro-screen) */
+  #intro { position:absolute; inset:0; z-index:9; background:#000; opacity:0;
+    pointer-events:none; }
+  #intro.on { opacity:1; pointer-events:auto; }
+  .intro-screen { position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; opacity:0; transition:opacity .85s ease; }
+  .intro-screen.show { opacity:1; }
+  #scr-dream { background:#fff; color:#0d1526; }
+  #scr-dream .dream-name { font-family:Georgia,'Times New Roman',serif;
+    font-size:8.4cqw; letter-spacing:.005em; }
+  #scr-dream img { width:43cqw; margin:3.2cqw 0 3.6cqw; }
+  #scr-dream .dream-ops { font-family:Arial,sans-serif; font-weight:700; font-size:4.7cqw; }
+  #scr-dream .dream-ops sup { font-size:2.2cqw; font-weight:400; }
+  #scr-dream .dream-ape { font-family:Arial,sans-serif; font-size:3.5cqw; margin-top:.6cqw; }
+  #scr-dream.show img { animation:diamondIn 1.8s ease both; }
+  #scr-dream.show .dream-name, #scr-dream.show .dream-ops, #scr-dream.show .dream-ape {
+    animation:fadeIn 1.2s ease .7s both; }
+  @keyframes diamondIn { from{opacity:0; transform:scale(.9)} to{opacity:1; transform:scale(1)} }
+  @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+  #scr-ph { background:#000; color:#fff; font-family:Arial,sans-serif; text-align:center; }
+  #scr-ph img { width:47cqw; }
+  #scr-ph .ph-name { font-size:6.2cqw; font-weight:700; margin-top:3.4cqw; letter-spacing:.01em; }
+  #scr-ph .ph-name sup { font-size:2.4cqw; font-weight:400; }
+  #scr-ph .ph-lic { font-size:3.15cqw; line-height:1.45; margin-top:1.6cqw; }
+  #scr-ph.show img { animation:fadeIn 1.4s ease both; }
+  #scr-ph.show .ph-name, #scr-ph.show .ph-lic { animation:fadeIn 1s ease .5s both; }
+  #scr-warn { background:#16030a; overflow:hidden; }
+  #scr-warn .warn-bg { position:absolute; inset:0; width:100%; height:100%;
+    object-fit:cover; filter:blur(28px) brightness(.75); transform:scale(1.15); }
+  #scr-warn .warn-img { position:relative; width:100%; display:block; }
+  /* nuvens só começam a passar quando liga */
+  #stage:not(.powered) .clouds { animation-play-state:paused; }
+  @media (prefers-reduced-motion: reduce) { .clouds { animation:none; } }
+  /* iPhone em pé: tela cheia, sem faixa preta em cima/embaixo */
+  @media (max-aspect-ratio: 3/4) { #stage { width:100vw; height:100dvh; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="world">
+    <img id="sky" src="assets/sky-bg.jpg" alt="" fetchpriority="high">
+    <div class="clouds c-far"><img src="assets/cloud-far.webp" alt=""><img src="assets/cloud-far.webp" alt=""></div>
+    <div class="clouds c-mid"><img src="assets/cloud-mid.webp" alt=""><img src="assets/cloud-mid.webp" alt=""></div>
+    <div class="clouds c-low"><img src="assets/cloud-low.webp" alt=""><img src="assets/cloud-low.webp" alt=""></div>
+    <div class="clouds c-front"><img src="assets/cloud-front.webp" alt=""><img src="assets/cloud-front.webp" alt=""></div>
+    <img id="logo" src="assets/logo.webp" alt="Post Human NeXGen" fetchpriority="high">
+    <div id="menu-zone">
+      <div id="hand"><img src="assets/hand.webp" alt=""></div>
+      <div id="press-start"><button class="item" id="ps-btn">PRESS START</button></div>
+      <nav class="menu-list" id="main-menu"></nav>
+      <nav class="menu-list" id="diff-menu"></nav>
+      <nav class="menu-list" id="opt-menu"></nav>
+    </div>
+    <div id="copyright">© 2024&nbsp; BRING ME THE HORIZON. ALL RIGHTS RESERVED.<br>ABOUT ME FLAMES THE PENTAGRAM, WITHIN ME FLAMES THE SIX RAYED STAR.</div>
+  </div>
+  <div id="blackout"></div>
+  <div id="intro">
+    <div class="intro-screen" id="scr-dream">
+      <div class="dream-name">DREAMSEEKER</div>
+      <img src="assets/dream-diamond.png" alt="">
+      <div class="dream-ops">OPERATIONS<sup>TM</sup></div>
+      <div class="dream-ape">A.P.E&nbsp; v666.3</div>
+    </div>
+    <div class="intro-screen" id="scr-ph">
+      <img src="assets/ph-logo.png" alt="PostHuman">
+      <div class="ph-name">PostHuman<sup>TM</sup></div>
+      <div class="ph-lic">Licensed by<br>Bring Me The horizon Entertainment<br>BMTH<sub>TM</sub></div>
+    </div>
+    <div class="intro-screen" id="scr-warn">
+      <img class="warn-bg" src="assets/warning.jpg" alt="">
+      <img class="warn-img" src="assets/warning.jpg" alt="This concert contains scenes of explicit violence and gore">
+    </div>
+  </div>
+  <div id="power-screen">
+    <div id="console-wrap">
+      <img src="assets/console-nexgen.webp" alt="Console cinza NeXGen com o símbolo Post Human pequeno na tampa e só o cabo plugado na porta 1" fetchpriority="high">
+      <button id="power-btn" aria-label="Ligar o console"><span id="power-led"></span></button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var stage=$('stage'), hand=$('hand'), world=$('world');
+  var state='power';           // power | intro | press | main | diff | options | ending
+  var musicOn=true, sfxOn=true, endTimers=[];
+  function later(ms,fn){ endTimers.push(setTimeout(fn,ms)); }
+  function clearEndTimers(){ endTimers.forEach(clearTimeout); endTimers=[]; }
+  /* negativo do final via WAAPI, sem classe CSS: não gruda, não vaza
+     pro toque seguinte e não briga com transition nenhuma */
+  function invertFlash(){
+    if(world.animate) world.animate(
+      [{filter:'invert(1)'},{filter:'invert(0)'}],
+      {duration:210, easing:'linear'});
+  }
+  var menus={
+    main:{ el:$('main-menu'), items:['NEW GAME','CONTINUE GAME','OPTIONS'], sel:0 },
+    diff:{ el:$('diff-menu'), items:['EASY','NORMAL','EXTREME'], sel:1 },
+    options:{ el:$('opt-menu'), items:[], sel:0 }
+  };
+  function optLabels(){ return ['MUSIC '+(musicOn?'ON':'OFF'), 'SOUND '+(sfxOn?'ON':'OFF'), 'BACK']; }
+  function menuLen(key){ return key==='options' ? 3 : menus[key].items.length; }
+
+  /* ---------- áudio limpo, separado, sem plateia/eco do DVD ----------
+     Música: tema orquestral do próprio menu NeXGen (não é o Prelude do
+     Final Fantasy — conferido nota a nota: melodia lenta em Sol menor,
+     Dó6–Si♭5–Dó6–Mi♭5–Fá5…, sem arpejo). É score não lançado da banda,
+     sem fonte limpa separada; o áudio do vídeo é direto, sem plateia
+     nessa parte. Loop exato da frase do título, 31,900s→47,900s do
+     vídeo (16.000s, a frase repete em 47,900s), emenda com crossfade.
+     Barulhinhos separados: move = cursor de menu FF, decide = decide FF,
+     start = menu click + decide, cancel = menu click grave.
+     Final igual ao vídeo 16:9 (medido frame a frame, decide do
+     EXTREME em 4,15s): negativo em 4,29s dissolvendo em 0,21s,
+     barulhão em 4,50s — crack.m4a é o corte exato desse trecho do
+     vídeo (4,495s, cauda com fade), não som de biblioteca — imagem
+     segura até 5,50s e escurecendo com blur até o preto em 7,46s,
+     música sumindo atrás até o silêncio.
+     Música cheia no título; ao selecionar ela abaixa e os cliques ficam
+     evidentes por cima. Elementos <audio> nativos pré-carregados e
+     destravados sem mudo no toque do power (padrão que funciona no
+     iPhone); nenhum UI extra na tela. */
+  var MUSIC_FULL=.9, MUSIC_DUCK=.4;
+  var SFX_FILES={ move:'assets/move.m4a', decide:'assets/decide.m4a',
+                  start:'assets/start.m4a', cancel:'assets/cancel.m4a',
+                  crack:'assets/crack.m4a' };
+  var pools={}, poolIdx={};
+  Object.keys(SFX_FILES).forEach(function(name){
+    pools[name]=[]; poolIdx[name]=0;
+    for(var i=0;i<3;i++){
+      var a=new Audio(SFX_FILES[name]);
+      a.preload='auto'; a.volume=1; a.load();
+      pools[name].push(a);
+    }
+  });
+  var musicEl=new Audio('assets/menu-theme.m4a');
+  musicEl.loop=true; musicEl.preload='auto'; musicEl.volume=0; musicEl.load();
+  var poolsUnlocked=false, fadeTimer=null, duckTimer=null;
+  function playEl(el){
+    try{ var p=el.play(); if(p&&p.catch) p.catch(function(){}); }catch(e){}
+  }
+  function fadeMusic(to,ms,done){
+    clearInterval(fadeTimer);
+    var from=musicEl.volume, t0=Date.now();
+    fadeTimer=setInterval(function(){
+      var k=Math.min(1,(Date.now()-t0)/ms);
+      musicEl.volume=from+(to-from)*k;
+      if(k>=1){ clearInterval(fadeTimer); if(done) done(); }
+    },30);
+  }
+  /* nível da música conforme a tela: cheia no título, baixa nos menus */
+  function musicLevel(){ return state==='press' ? MUSIC_FULL : MUSIC_DUCK; }
+  /* entra na hora, dentro do gesto do toque (limite do iOS), e fica em loop */
+  function startMusic(){
+    if(!musicOn || state==='ending') return;
+    if(musicEl.paused){ musicEl.volume=0; playEl(musicEl); fadeMusic(musicLevel(),700); }
+    else if(Math.abs(musicEl.volume-musicLevel())>.25) fadeMusic(musicLevel(),700);
+  }
+  function stopMusic(){
+    clearTimeout(duckTimer);
+    if(musicEl.paused) return;
+    fadeMusic(0,500,function(){ musicEl.pause(); });
+  }
+  /* destrava os elementos parados sem mexer no que já está tocando,
+     pra não atrasar nem cortar o som do toque atual */
+  function unlockPools(){
+    if(poolsUnlocked) return;
+    poolsUnlocked=true;
+    Object.keys(pools).forEach(function(name){
+      pools[name].forEach(function(el){
+        if(!el.paused) return;
+        playEl(el); el.pause();
+        try{ el.currentTime=0; }catch(e){}
+      });
+    });
+  }
+  function sfx(name){
+    if(!sfxOn || !pools[name]) { unlockPools(); return; }
+    var el=pools[name][poolIdx[name]%pools[name].length];
+    poolIdx[name]++;
+    /* sem seek quando o elemento está no início ou já terminou: play() direto,
+       sem o atraso que o currentTime=0 causa no iPhone */
+    if(!el.ended && el.currentTime>0.01){ try{ el.currentTime=0; }catch(e){} }
+    el.volume=1;
+    playEl(el);
+    unlockPools();
+  }
+
+  /* ---------- menus ---------- */
+  function buildMenu(key){
+    var m=menus[key];
+    var labels = key==='options' ? optLabels() : m.items;
+    m.el.innerHTML='';
+    labels.forEach(function(label,i){
+      var b=document.createElement('button');
+      b.className='item'+(i===m.sel?' sel':'');
+      b.textContent=label;
+      b.addEventListener('pointerdown',function(ev){ ev.preventDefault(); tapItem(key,i); });
+      b.addEventListener('mouseenter',function(){ if(state===key&&m.sel!==i) select(key,i,true); });
+      m.el.appendChild(b);
+    });
+  }
+  function hideMenus(){ Object.keys(menus).forEach(function(k){ menus[k].el.classList.remove('on'); }); }
+  function openMenu(key){
+    state=key; hideMenus();
+    buildMenu(key);
+    menus[key].el.classList.add('on');
+    requestAnimationFrame(function(){ placeHand(menus[key].el.children[menus[key].sel]); });
+  }
+  function placeHand(itemEl){
+    if(!itemEl) return;
+    var zone=$('menu-zone').getBoundingClientRect();
+    var r=itemEl.getBoundingClientRect();
+    /* borda esquerda do texto de verdade (não do botão), igual ao vídeo:
+       dedo aponta pro item sem cobrir, com folga de ~2,4% da largura */
+    var textLeft=r.left+r.width/2;
+    try{
+      var range=document.createRange();
+      range.selectNodeContents(itemEl);
+      var tr=range.getBoundingClientRect();
+      if(tr.width>0) textLeft=tr.left;
+    }catch(e){}
+    var isPress=itemEl.id==='ps-btn';
+    var handW=zone.width*(isPress?0.109:0.083), handH=handW*320/696;
+    hand.style.width=handW+'px';
+    var x=(textLeft-zone.left)-zone.width*0.024-handW;
+    var y=(r.top-zone.top)+r.height/2+zone.height*0.06-handH/2;
+    hand.style.transform='translate3d('+x+'px,'+y+'px,0)';
+    hand.classList.add('on');
+  }
+  function select(key,i,sound){
+    var m=menus[key]; m.sel=i;
+    Array.prototype.forEach.call(m.el.children,function(c,j){ c.classList.toggle('sel',j===i); });
+    placeHand(m.el.children[i]);
+    if(sound) sfx('move');
+  }
+  function tapItem(key,i){
+    if(state!==key) return;
+    startMusic();
+    if(menus[key].sel!==i){
+      select(key,i,true);
+      setTimeout(function(){ if(state===key&&menus[key].sel===i) chooseItem(key,i); },80);
+    } else {
+      chooseItem(key,i);
+    }
+  }
+  function chooseItem(key,i){
+    if(key==='main'){
+      if(i===0){ sfx('decide'); openMenu('diff'); }
+      else if(i===1){
+        sfx('cancel');
+        var el=menus.main.el.children[1];
+        el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+      }
+      else { sfx('decide'); openMenu('options'); }
+    } else if(key==='diff'){
+      /* final medido frame a frame do vídeo (decide do EXTREME = 0):
+         +0,14s negativo cheio dissolvendo linear em 0,21s;
+         +0,36s barulhão (corte exato do vídeo, assets/crack.m4a);
+         imagem segura normal até +1,35s; daí escurece com blur leve,
+         linear por 1,96s, preto completo em +3,31s; segura no preto
+         e volta pro PRESS START. Toque durante não cancela. */
+      state='ending';
+      sfx('decide');
+      clearEndTimers();
+      later(140,function(){ if(state==='ending') invertFlash(); });
+      later(360,function(){ if(state==='ending') sfx('crack'); });
+      clearTimeout(duckTimer);
+      later(360,function(){
+        if(state==='ending' && !musicEl.paused)
+          fadeMusic(0,3000,function(){ musicEl.pause(); });
+      });
+      later(1350,function(){
+        if(state!=='ending') return;
+        var bo=$('blackout');
+        if(bo.animate) bo.animate([{opacity:0},{opacity:1}],
+          {duration:1960,easing:'linear',fill:'forwards'});
+        else bo.style.opacity=1;
+        if(world.animate) world.animate(
+          [{filter:'blur(0px)'},{filter:'blur(10px)'}],
+          {duration:1960,easing:'linear',fill:'forwards'});
+      });
+      later(4600,function(){ if(state==='ending') toTitle(); });
+    } else if(key==='options'){
+      if(i===0){
+        musicOn=!musicOn; sfx('move');
+        if(!musicOn) stopMusic(); else startMusic();
+        buildMenu('options'); placeHand(menus.options.el.children[0]);
+      } else if(i===1){
+        sfxOn=!sfxOn; if(sfxOn) sfx('move');
+        buildMenu('options'); placeHand(menus.options.el.children[1]);
+      } else { goBack(); }
+    }
+  }
+  function goBack(){
+    sfx('cancel');
+    if(state==='diff'||state==='options') openMenu('main');
+    else if(state==='main') toTitle();
+  }
+
+  function pressStart(){
+    if(state!=='press') return;
+    /* música entra cheia junto do toque, com o som do PRESS START por cima;
+       quando o menu abre ela abaixa e segue em loop atrás dos cliques */
+    startMusic();
+    sfx('start');
+    clearTimeout(duckTimer);
+    duckTimer=setTimeout(function(){
+      if(musicOn && state!=='press' && state!=='ending')
+        fadeMusic(MUSIC_DUCK,900);
+    },650);
+    /* sem flash no PRESS START: o negativo é só do final */
+    $('press-start').classList.add('gone');
+    $('copyright').classList.add('gone');
+    menus.main.sel=0;
+    state='main';
+    setTimeout(function(){ if(state==='main') openMenu('main'); },200);
+  }
+  function toTitle(){
+    clearEndTimers();
+    clearInterval(fadeTimer);
+    if(pools.crack) pools.crack.forEach(function(el){
+      el.pause(); try{ el.currentTime=0; }catch(e){}
+    });
+    state='press';
+    /* limpa qualquer animação do final e revela o título do preto */
+    if(world.getAnimations) world.getAnimations().forEach(function(a){ a.cancel(); });
+    var bo=$('blackout');
+    var wasBlack=parseFloat(getComputedStyle(bo).opacity)>0.5;
+    if(bo.getAnimations) bo.getAnimations().forEach(function(a){ a.cancel(); });
+    bo.style.opacity=0;
+    if(wasBlack && bo.animate) bo.animate([{opacity:1},{opacity:0}],
+      {duration:450,easing:'ease-out'});
+    $('press-start').classList.remove('gone');
+    $('copyright').classList.remove('gone');
+    hideMenus();
+    clearTimeout(duckTimer);
+    startMusic();
+    requestAnimationFrame(function(){ placeHand($('ps-btn')); });
+  }
+  /* ligar no POWER do console: LED acende, destrava o áudio e roda a
+     intro do vídeo (som de boot exato dele) antes do título:
+     Dreamseeker (branco) -> PostHuman licenciado (preto) -> aviso
+     vermelho silencioso -> PRESS START com música e nuvens.
+     Toque durante a intro pula direto pro título. */
+  var bootEl=new Audio('assets/intro-boot.m4a');
+  bootEl.preload='auto'; bootEl.volume=1; bootEl.load();
+  var introTimers=[];
+  function introLater(ms,fn){ introTimers.push(setTimeout(fn,ms)); }
+  function showScreen(id){
+    ['scr-dream','scr-ph','scr-warn'].forEach(function(k){
+      $(k).classList.toggle('show',k===id);
+    });
+  }
+  function enterTitle(skipped){
+    introTimers.forEach(clearTimeout); introTimers=[];
+    bootEl.pause();
+    /* finalzinho da intro: a tela apaga pro preto e o menu entra num
+       fade um pouquinho demorado (~2s), nuvens já andando e a música
+       subindo junto. Pulando a intro no toque, o fade é mais curto. */
+    var fadeMs=skipped?900:2000;
+    var bo=$('blackout');
+    if(bo.getAnimations) bo.getAnimations().forEach(function(a){ a.cancel(); });
+    bo.style.opacity=1;
+    $('intro').classList.remove('on');
+    state='press';
+    stage.classList.add('powered');
+    startMusic();
+    if(musicOn && !musicEl.paused) fadeMusic(MUSIC_FULL,fadeMs);
+    if(bo.animate){
+      var anim=bo.animate([{opacity:1},{opacity:0}],
+        {duration:fadeMs,easing:'ease-in-out',fill:'forwards'});
+      anim.onfinish=function(){ bo.style.opacity=0; anim.cancel(); };
+    } else bo.style.opacity=0;
+    requestAnimationFrame(function(){ placeHand($('ps-btn')); });
+  }
+  function powerOn(){
+    if(state!=='power') return;
+    state='intro';
+    var btn=$('power-btn');
+    btn.classList.add('pressed');
+    /* LED acende um instante depois do botão afundar */
+    setTimeout(function(){ btn.classList.add('on'); },150);
+    unlockPools();
+    /* do jeito que o Rodrigo pediu: apertou, botão afunda e trava, LED
+       verdinho acende na frestinha embaixo, segura um instante pra ver
+       que ligou e a imagem do console SOME de uma vez — corte seco,
+       SEM fade nela. Aí fica tela preta ~2,5s (o tempo que o PS1
+       demorava) e o início do jogo entra em fade: Dreamseeker com o
+       som de boot. Toque durante pula pro título. */
+    introLater(800,function(){
+      $('intro').classList.add('on');       /* preto por baixo */
+      $('power-screen').classList.add('off'); /* corte: console some */
+    });
+    introLater(3000,function(){ playEl(bootEl); });
+    introLater(3300,function(){ showScreen('scr-dream'); });
+    introLater(10700,function(){ showScreen('scr-ph'); });
+    introLater(17100,function(){ showScreen(null); });
+    introLater(17700,function(){ showScreen('scr-warn'); });
+    introLater(22700,function(){ if(state==='intro') enterTitle(); });
+  }
+  $('power-btn').addEventListener('pointerdown',function(ev){
+    ev.preventDefault(); ev.stopPropagation(); powerOn();
+  });
+  $('intro').addEventListener('pointerdown',function(ev){
+    ev.preventDefault(); ev.stopPropagation();
+    if(state==='intro') enterTitle(true);
+  });
+  $('ps-btn').addEventListener('pointerdown',function(ev){
+    ev.preventDefault();
+    if(state==='press') pressStart();
+  });
+
+  /* ---------- entrada global: toque único em qualquer lugar ---------- */
+  var dragY=null, dragAcc=0;
+  stage.addEventListener('pointerdown',function(e){
+    dragY=e.clientY; dragAcc=0;
+    if(state==='press'){ pressStart(); return; }
+    /* durante o final (flash -> estralo -> blur -> preto -> volta)
+       toque NÃO cancela: o segundo toque natural de escolher
+       matava a sequência no meio. */
+    if(state==='ending') return;
+    if(menus[state] && !(e.target.closest && e.target.closest('.item'))){
+      var sr=stage.getBoundingClientRect();
+      var relY=(e.clientY-sr.top)/sr.height;
+      if((state==='diff'||state==='options') && relY<0.50){ goBack(); return; }
+      var zone=$('menu-zone').getBoundingClientRect();
+      var row=Math.floor((e.clientY-zone.top)/zone.height*3);
+      row=Math.max(0,Math.min(2,row));
+      tapItem(state,row);
+    }
+  });
+  stage.addEventListener('pointermove',function(e){
+    if(dragY===null||!menus[state]) return;
+    dragAcc+=e.clientY-dragY; dragY=e.clientY;
+    var m=menus[state], n=menuLen(state);
+    while(dragAcc>=28){ dragAcc-=28; select(state,(m.sel+1)%n,true); }
+    while(dragAcc<=-28){ dragAcc+=28; select(state,(m.sel-1+n)%n,true); }
+  });
+  ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
+    stage.addEventListener(ev,function(){ dragY=null; dragAcc=0; });
+  });
+  document.addEventListener('keydown',function(e){
+    var k=e.key;
+    if(state==='power'&&(k==='Enter'||k===' ')){ powerOn(); e.preventDefault(); return; }
+    if(state==='intro'&&(k==='Enter'||k===' '||k==='Escape')){ enterTitle(true); e.preventDefault(); return; }
+    if(state==='press'&&(k==='Enter'||k===' ')){ pressStart(); e.preventDefault(); return; }
+    if(state==='ending'&&(k==='Enter'||k===' ')){ e.preventDefault(); return; }
+    if(menus[state]){
+      var m=menus[state], n=menuLen(state);
+      if(k==='ArrowDown'||k==='s'){ startMusic(); select(state,(m.sel+1)%n,true); e.preventDefault(); }
+      else if(k==='ArrowUp'||k==='w'){ startMusic(); select(state,(m.sel-1+n)%n,true); e.preventDefault(); }
+      else if(k==='Enter'||k===' '||k==='z'){ startMusic(); chooseItem(state,m.sel); e.preventDefault(); }
+      else if(k==='Escape'||k==='x'||k==='Backspace'){ goBack(); e.preventDefault(); }
+    }
+  });
+  window.addEventListener('resize',function(){
+    if(state==='press') placeHand($('ps-btn'));
+    else if(menus[state]) placeHand(menus[state].el.children[menus[state].sel]);
+  });
+  requestAnimationFrame(function(){ placeHand($('ps-btn')); });
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(function(){
+    if(state==='press') placeHand($('ps-btn'));
+    else if(menus[state]) placeHand(menus[state].el.children[menus[state].sel]);
+  });
+})();
+</script>
+<script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
+</body>
+</html>
