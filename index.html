@@ -109,17 +109,35 @@
      de uma vez (corte, SEM fade nela), fica tela preta ~2,5s e aí o
      início do jogo (Dreamseeker) entra em fade. */
   #power-screen {
-    position:absolute; inset:0; z-index:10; background:#17181a;
+    position:absolute; inset:0; z-index:10;
+    background:radial-gradient(130% 85% at 50% 46%, #1a1b1d 0%, #111112 58%, #09090a 100%);
     display:flex; align-items:center; justify-content:center;
+    padding-bottom:max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
   }
   #power-screen.off { display:none; }
-  #console-wrap { position:relative; width:100%; flex:none; }
-  #console-wrap > img { width:100%; display:block; }
+  /* console INTEIRO sempre, em qualquer proporção de tela: a largura é
+     limitada também pela altura (imagem 3:4), com respiro nas bordas —
+     nada de console encostado/cortado na lateral nem em cima/embaixo.
+     O fundo escuro preenche a tela toda com a mesma luz suave atrás do
+     console da foto, e as bordas dela dissolvem nele (o cabo some na
+     sombra embaixo, em vez de cortar seco no fim do quadro). */
+  #console-wrap { position:relative; width:min(100cqw, 71cqh); flex:none; }
+  /* a imagem já tem margem de fundo escuro estendido ao redor do
+     console; a dissolução acontece só nessa margem */
+  #console-wrap > img { width:100%; display:block;
+    -webkit-mask-image:linear-gradient(90deg, transparent 0, #000 6%, #000 94%, transparent 100%),
+                       linear-gradient(180deg, transparent 0, #000 6%, #000 90%, transparent 100%);
+    -webkit-mask-composite:source-in;
+            mask-image:linear-gradient(90deg, transparent 0, #000 6%, #000 94%, transparent 100%),
+                       linear-gradient(180deg, transparent 0, #000 6%, #000 90%, transparent 100%);
+            mask-composite:intersect;
+  }
   /* botão POWER sobre o botão da imagem recriada (medido nela em
-     1080x1440: x 95-250, y 775-915; a imagem atual é 2160x2880,
-     mesma proporção, então os % seguem valendo) */
+     1080x1440: x 95-250, y 775-915; a imagem atual é 2500x3360 —
+     a foto 2160x2880 com margem de fundo estendido ao redor — e os
+     % abaixo já contam essa margem) */
   #power-btn {
-    position:absolute; left:8.8%; top:53.8%; width:14.4%; aspect-ratio:155/140;
+    position:absolute; left:14.4%; top:53.3%; width:12.4%; aspect-ratio:155/140;
     border-radius:50%; border:0; background:transparent; cursor:pointer; padding:0;
     -webkit-tap-highlight-color:transparent;
   }
@@ -141,7 +159,7 @@
   #power-led {
     position:absolute; left:50%; top:133%; width:13%; height:12%;
     border-radius:45%; transform:translate(-50%,-50%);
-    background:radial-gradient(ellipse at 50% 42%, rgba(90,120,100,.35), rgba(50,70,58,.15) 75%);
+    background:radial-gradient(ellipse at 50% 42%, rgba(70,85,75,.16), rgba(50,70,58,.06) 75%);
     transition:background .18s ease, box-shadow .25s ease;
   }
   #power-btn.on #power-led {
@@ -500,6 +518,11 @@
      Toque durante a intro pula direto pro título. */
   var bootEl=new Audio('assets/intro-boot.m4a');
   bootEl.preload='auto'; bootEl.volume=1; bootEl.load();
+  /* barulho físico do botão POWER apertando e travando, igual ao PS1:
+     clique plástico, clunk grave da trava e a molinha assentando
+     (assets/power-click.m4a, elemento nativo como os outros sons) */
+  var powerClickEl=new Audio('assets/power-click.m4a');
+  powerClickEl.preload='auto'; powerClickEl.volume=1; powerClickEl.load();
   var introTimers=[];
   function introLater(ms,fn){ introTimers.push(setTimeout(fn,ms)); }
   function showScreen(id){
@@ -533,6 +556,9 @@
     if(state!=='power') return;
     state='intro';
     var btn=$('power-btn');
+    /* o barulho do botão vem junto do afundar, antes de qualquer boot */
+    try{ powerClickEl.currentTime=0; }catch(e){}
+    playEl(powerClickEl);
     btn.classList.add('pressed');
     /* LED acende um instante depois do botão afundar */
     setTimeout(function(){ btn.classList.add('on'); },150);
