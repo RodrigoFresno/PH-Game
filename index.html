@@ -119,34 +119,39 @@
     position:absolute; left:0; top:0; width:100%; height:100%;
     object-fit:cover; display:block; pointer-events:none;
   }
-  /* botão POWER: área de toque generosa centrada no botão desenhado
-     (medido na cena 1170x2532: centro x 28,5%, y 64,3%; elipse de
-     12,8% x 4,5% por causa da perspectiva). Posição e tamanho vêm do
+  /* botão POWER mapeado certinho no botão desenhado, igual à torre
+     do XP: medido pixel a pixel na cena 1170x2532, o botão vai de
+     x 22,8% a 35,2% e y 62,3% a 66,3% (centro x 29,1%, y 64,2%),
+     elipse inclinada -10° pela perspectiva. A área de toque é um
+     pouco maior pro dedo, mas centrada exatamente nele; a "cara"
+     do efeito fica um fio pra dentro da borda desenhada, pra nunca
+     aparecer um círculo fora do botão. Posição e tamanho vêm do
      JS (placePower), que conhece o cover exato da imagem. */
   #power-btn {
     position:absolute; border:0; background:transparent; cursor:pointer; padding:0;
     -webkit-tap-highlight-color:transparent;
   }
-  /* a "cara" do botão: elipse inclinada igual ao botão na perspectiva.
-     Apertou, ela afunda e trava igual ao PS1 — escurece, sombra em
-     cima, luz embaixo, encolhe um fio revelando o vão em volta. */
+  /* a "cara" do botão: elipse inclinada -10°, colada na borda do
+     botão desenhado. Apertou, ela afunda e trava igual ao PS1 —
+     sombra em cima, luz embaixo, encolhe um fio dentro do vão.
+     Sem anel/sombra pra fora: o efeito mora dentro do botão. */
   #power-face {
     position:absolute; left:50%; top:50%; border-radius:50%;
-    transform:translate(-50%,-50%) rotate(-7deg);
+    transform:translate(-50%,-50%) rotate(-10deg);
     transition:transform .12s ease, background .12s ease, box-shadow .12s ease;
     pointer-events:none;
   }
   #power-btn.pressed #power-face {
-    transform:translate(-50%,-47%) rotate(-7deg) scale(.96);
-    background:radial-gradient(ellipse at 42% 32%, rgba(255,255,255,.16),
-      rgba(255,255,255,0) 46%, rgba(0,0,0,.18) 82%, rgba(0,0,0,.38) 100%);
-    box-shadow:inset 0 5px 9px rgba(0,0,0,.42),
-               inset 0 -4px 7px rgba(255,255,255,.28),
-               0 0 0 2px rgba(15,12,10,.55);
+    transform:translate(-50%,-46%) rotate(-10deg) scale(.97);
+    background:radial-gradient(ellipse at 42% 30%, rgba(255,255,255,.10),
+      rgba(0,0,0,.05) 52%, rgba(0,0,0,.20) 88%, rgba(0,0,0,.30) 100%);
+    box-shadow:inset 0 4px 7px rgba(0,0,0,.45),
+               inset 0 -3px 5px rgba(255,255,255,.30);
   }
   /* LED na frestinha da frente do console, abaixo do POWER, igual ao
-     PS1 de verdade (não é no botão): centro x 33,5%, y 72,2% da cena,
-     posicionado pelo mesmo cálculo do botão. */
+     PS1 de verdade (não é no botão): a frestinha desenhada vai de
+     x 33,4% a 36,0%, y 71,3% a 72,2% da cena (centro x 34,7%,
+     y 71,8%), posicionado pelo mesmo cálculo do botão. */
   #power-led {
     position:absolute; border-radius:45%; transform:translate(-50%,-50%);
     background:transparent; pointer-events:none;
@@ -545,9 +550,11 @@
      ponto focal no console; botão e LED são posicionados a partir das
      coordenadas medidas na cena, então acompanham qualquer proporção
      de tela sem desalinhar do desenho. */
+  /* coordenadas medidas na cena: botão POWER x .228–.352, y .623–.663;
+     cara do efeito um fio pra dentro da borda; LED na frestinha */
   var SCENE={ w:1170, h:2532,
-    btn:{ x:.285, y:.643, w:.128, h:.045 },
-    led:{ x:.335, y:.722, w:.030, h:.007 } };
+    btn:{ x:.291, y:.642, w:.122, h:.0375 },
+    led:{ x:.347, y:.7175, w:.024, h:.006 } };
   function placePower(){
     var scr=$('power-screen'), img=$('console-img');
     var W=scr.clientWidth, H=scr.clientHeight;
@@ -663,6 +670,13 @@
   });
   placePower();
   requestAnimationFrame(function(){ placePower(); placeHand($('ps-btn')); });
+  /* remapeia quando a altura real da tela assenta no iPhone (dvh/barra),
+     pra o toque nunca ficar desalinhado do botão desenhado */
+  window.addEventListener('load',placePower);
+  window.addEventListener('orientationchange',function(){ setTimeout(placePower,60); });
+  if(window.visualViewport) window.visualViewport.addEventListener('resize',placePower);
+  var consoleImg=$('console-img');
+  if(consoleImg && !consoleImg.complete) consoleImg.addEventListener('load',placePower);
   if(document.fonts&&document.fonts.ready) document.fonts.ready.then(function(){
     if(state==='press') placeHand($('ps-btn'));
     else if(menus[state]) placeHand(menus[state].el.children[menus[state].sel]);
